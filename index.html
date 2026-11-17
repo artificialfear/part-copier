@@ -289,6 +289,10 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 30px;color:var(--muted);fon
           <div class="rule-text"><b>Printing double-sided</b><span>Adds a blank page after odd-length parts so every part starts on a new sheet.</span></div>
           <div class="rule-ctl"><input type="checkbox" id="setDuplex"></div>
         </label>
+        <label class="rule clickable">
+          <div class="rule-text"><b>Simplify pages that are too complex for copiers</b><span>Some PDFs (often music cut up and rearranged measure by measure) redraw the whole page dozens of times, which makes copiers slow down or stop part-way. Only those pages are printed as a sharp black-and-white image; normal pages are never changed.</span></div>
+          <div class="rule-ctl"><input type="checkbox" id="setFlatten"></div>
+        </label>
 
         <div class="rules-group">Google (optional)</div>
         <label class="rule clickable" id="googleRule">
@@ -682,7 +686,7 @@ function labelFromLines(lines){
 
 /* ---------------------------------------------------------------- saved settings */
 const STORE = "partCopier.v1";
-const DEFAULT_SETTINGS = { oddTo:"first", percAll:true, spares:0, includeScore:false, scoreCopies:1, duplex:false,
+const DEFAULT_SETTINGS = { oddTo:"first", percAll:true, spares:0, includeScore:false, scoreCopies:1, duplex:false, flatten:true,
                            fallbacks:{ "Bassoon":"Trombone|low", "Trumpet":"Cornet|split", "Cornet":"Trumpet|split",
                                         "Horn":"Mellophone|split", "Mellophone":"Horn|split", "Tuba":"Sousaphone|split", "Sousaphone":"Tuba|split",
                                         "Snare":"Percussion|split", "Bass Drum":"Percussion|split", "Tenors":"Percussion|split", "Cymbals":"Percussion|split" },
@@ -1547,7 +1551,7 @@ function renderSettings(){
   const st = S();
   $("setOdd").value = st.oddTo; $("setPerc").checked = st.percAll; $("setSpares").value = st.spares;
   $("setScore").checked = st.includeScore; $("setScoreCopies").value = st.scoreCopies; $("setScoreCopies").disabled = !st.includeScore;
-  $("setDuplex").checked = st.duplex;
+  $("setDuplex").checked = st.duplex; $("setFlatten").checked = st.flatten !== false;
   $("setGoogle").checked = googleOn(); $("setGoogle").disabled = !!bnCfg();
   $("googleHint").innerHTML = bnCfg() ? "Connected. To turn Google features off, click Disconnect next to the Google Sheet in step 1 first."
     : 'Pull rosters from a Google Sheet, load pieces from a music library in Google Drive, and keep your setup in sync between computers. Needs a one-time Google sign-in setup (<a href="https://github.com/artificialfear/part-copier#setting-up-google-sign-in-once-about-15-minutes" target="_blank" rel="noopener">how to set it up</a>). Not needed to print.';
@@ -1563,7 +1567,7 @@ $("settingsBox").addEventListener("input", () => {
   st.oddTo = $("setOdd").value; st.percAll = $("setPerc").checked;
   st.spares = Math.max(0, parseInt($("setSpares").value, 10) || 0);
   st.includeScore = $("setScore").checked; st.scoreCopies = Math.max(1, parseInt($("setScoreCopies").value, 10) || 1);
-  st.duplex = $("setDuplex").checked; $("setScoreCopies").disabled = !st.includeScore;
+  st.duplex = $("setDuplex").checked; st.flatten = $("setFlatten").checked; $("setScoreCopies").disabled = !st.includeScore;
   persist(); refresh();
 });
 
@@ -3244,6 +3248,74 @@ function stripHiddenText(doc){
   return fixed;
 }
 
+/* ---------------------------------------------------------------- simplify pages too complex for copiers */
+// Some PDFs, often music cut up and rearranged measure by measure, draw each fragment by redrawing the WHOLE
+// original page and clipping it to a sliver. A page made of 50 fragments makes the copier draw the original
+// page 50 times. The file stays small, but a copier's processor grinds to a halt (a 2.7 MB pep band job held
+// over 1 GB of drawing work). drawCost() adds up the drawing instructions a page really runs (forms counted
+// every time they're drawn); pages over FLAT_LIMIT are replaced by a 1-bit image of the same page.
+const FLAT_LIMIT = 2.5e6, FLAT_DPI = 400;
+function drawCost(doc){
+  const { PDFName, PDFRawStream, PDFArray, PDFDict, decodePDFRawStream } = PDFLib, ctx = doc.context;
+  const memo = new Map(), dec = new TextDecoder("latin1");
+  const read = st => { try { return decodePDFRawStream(st).decode(); } catch (e) { return st.contents || new Uint8Array(0); } };
+  const draws = (bytes, res, depth) => {
+    let cost = bytes.length;
+    const xo = res && res.lookup(PDFName.of("XObject"));
+    if (!(xo instanceof PDFDict) || depth > 12) return cost;
+    const s = dec.decode(bytes), counts = new Map();
+    for (const m of s.matchAll(/\/([^\s\/\[\]()<>{}%]+)\s+Do\b/g)) counts.set(m[1], (counts.get(m[1]) || 0) + 1);
+    for (const [name, n] of counts){
+      const ref = xo.get(PDFName.of(name)), st = ref && ctx.lookup(ref);
+      if (!(st instanceof PDFRawStream) || String(st.dict.get(PDFName.of("Subtype"))) !== "/Form") continue;
+      if (!memo.has(st)){ memo.set(st, 0); memo.set(st, draws(read(st), st.dict.lookup(PDFName.of("Resources")), depth + 1)); }
+      cost += n * memo.get(st);
+    }
+    return cost;
+  };
+  return doc.getPages().map(page => {
+    const one = ctx.lookup(page.node.get(PDFName.of("Contents"))), parts = [];
+    if (one instanceof PDFArray) one.asArray().forEach(r => parts.push(ctx.lookup(r))); else if (one) parts.push(one);
+    const chunks = parts.filter(p => p instanceof PDFRawStream).map(read);
+    const all = new Uint8Array(chunks.reduce((t, b) => t + b.length + 1, 0)); let o = 0;
+    for (const b of chunks){ all.set(b, o); o += b.length + 1; all[o - 1] = 10; }
+    return draws(all, page.node.Resources(), 0);
+  });
+}
+// Replace each too-complex page of doc (pdf-lib) with a 1-bit image rendered by PDF.js from state.pdf.
+// Links and the page's size/rotation stay; returns the page numbers it simplified.
+async function flattenHeavy(doc, progress){
+  const { PDFName } = PDFLib, ctx = doc.context, costs = drawCost(doc), done = [];
+  const heavy = costs.map((c, i) => c > FLAT_LIMIT ? i : -1).filter(i => i >= 0);
+  for (let k = 0; k < heavy.length; k++){
+    const i = heavy[k];
+    if (progress) progress(k + 1, heavy.length);
+    const pg = await state.pdf.getPage(i + 1), vp = pg.getViewport({ scale: FLAT_DPI / 72, rotation: 0 });
+    const w = Math.ceil(vp.width), h = Math.ceil(vp.height);
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+    const c2 = cv.getContext("2d", { willReadFrequently: true }); c2.fillStyle = "#fff"; c2.fillRect(0, 0, w, h);
+    await pg.render({ canvasContext: c2, viewport: vp }).promise;
+    const rowB = Math.ceil(w / 8), bits = new Uint8Array(rowB * h).fill(255);   // DeviceGray 1-bit: 1 = white
+    for (let y = 0; y < h; y++){
+      const d = c2.getImageData(0, y, w, 1).data, base = y * rowB;
+      for (let x = 0; x < w; x++){
+        const j = x * 4;
+        if (d[j] * 0.3 + d[j+1] * 0.59 + d[j+2] * 0.11 < 160) bits[base + (x >> 3)] &= ~(0x80 >> (x & 7));
+      }
+    }
+    cv.width = cv.height = 1;
+    const img = ctx.register(ctx.flateStream(bits, { Type: "XObject", Subtype: "Image", Width: w, Height: h, ColorSpace: "DeviceGray", BitsPerComponent: 1 }));
+    const [x0, y0, x1, y1] = pg.view;
+    const draw = new TextEncoder().encode(`q ${(x1 - x0).toFixed(3)} 0 0 ${(y1 - y0).toFixed(3)} ${x0} ${y0} cm /PCFlat Do Q`);
+    const node = doc.getPage(i).node;
+    node.set(PDFName.of("Contents"), ctx.register(ctx.flateStream(draw)));
+    node.set(PDFName.of("Resources"), ctx.obj({ XObject: { PCFlat: img } }));
+    done.push(i + 1);
+    await new Promise(r => setTimeout(r, 0));   // let the page repaint between pages
+  }
+  return done;
+}
+
 /* ---------------------------------------------------------------- where the name box can go */
 const inkCache = new Map();
 async function inkMap(pageNum){
@@ -3289,6 +3361,12 @@ $("buildBtn").addEventListener("click", async () => {
     }
     let hiddenFixed = 0;
     try { hiddenFixed = stripHiddenText(src); } catch (err) { console.warn("Couldn't remove the hidden scan text:", err); }
+    let flattened = [];
+    if (S().flatten !== false){
+      try { flattened = await flattenHeavy(src, (k, n) => { status.textContent = `Simplifying page ${k} of ${n} that's too complex for copiers…`; }); }
+      catch (err) { console.warn("Couldn't simplify the complex pages:", err); }
+      status.textContent = "Building…";
+    }
     const out = await PDFDocument.create();
     let index = 0;
     const insertRef = (ref, node) => { const parent = out.catalog.insertLeafNode(ref, index++); node.setParent(parent); };
@@ -3363,7 +3441,8 @@ $("buildBtn").addEventListener("click", async () => {
     let name = $("outName").value.trim() || "print.pdf"; if (!/\.pdf$/i.test(name)) name += ".pdf";
     a.download = name; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    status.textContent = `Done — ${index} pages. Send the file to the copier as one job, single copy.` + (hiddenFixed ? " (Removed the scanner’s hidden text layer, which can make copiers stop part-way.)" : "");
+    status.textContent = `Done — ${index} pages. Send the file to the copier as one job, single copy.` + (hiddenFixed ? " (Removed the scanner’s hidden text layer, which can make copiers stop part-way.)" : "")
+      + (flattened.length ? ` (Simplified ${flattened.length} page${flattened.length > 1 ? "s" : ""} that would make copiers slow down or stop: page${flattened.length > 1 ? "s" : ""} ${flattened.join(", ")} of the original.)` : "");
     try {
       const copies = rows.reduce((t, r) => t + (r.copies || 0), 0);
       const who = state.reprintMode ? [...new Set(rows.flatMap(r => r.names || []))].slice(0, 6).join(", ") : "";

@@ -96,6 +96,19 @@ tested locally, never committed.
   music, so it is never committed. Percussion needs Print rules → "Every percussionist gets every percussion part" on
   (off = one unnamed copy). Rebuild the file each year from GMEA's new folders.
 
+## Copier-safe flattening (2026-11-17)
+- Real case: Mat's pep band books (rebuilt measure by measure in a Claude session) drew each measure as a Form that
+  paints the WHOLE source page clipped to a sliver; one page = 53-72 full-page redraws. A 2.7 MB, 168-page job held
+  ~1.1 GB of drawing work and the school copier stopped after one or two Flute books. Part Copier's copying was fine.
+- 15-print.js: drawCost(doc) = decoded content bytes per page, with each Form XObject's cost counted every time it's
+  drawn (memoized, depth ≤ 12). Pages over FLAT_LIMIT (2.5 MB; normal engraved pages ≈ 0.2-0.5 MB, the bad pages
+  5-44 MB) → flattenHeavy(): PDF.js renders state.pdf page at FLAT_DPI 400 (rotation 0, view box), thresholded to a
+  DeviceGray 1-bpc Flate image, page Contents/Resources replaced in the pdf-lib source doc before copy/embed, so copies
+  share one image and name stamps still work. Runs after stripHiddenText. Status names the pages (original numbering).
+- Setting: saved.settings.flatten (default true), Print rules → #setFlatten. t_flatten (5 checks), fixture heavy.pdf.
+- The 19 pep band books in Drive were also flattened at the source (600 dpi G4, links + invisible text kept), so the
+  Music Library copies no longer trip this; originals moved to a subfolder there.
+
 ## Open items
 - Confirm on the school computer: Hub 🖨 button, Find my Music Library, and the new sync prompt (needs the Google Drive API on in
   the "Part Copier" Cloud project; drive.appdata may need adding to the consent screen's scopes if Google refuses it).

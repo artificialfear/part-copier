@@ -66,6 +66,10 @@
           <div class="rule-text"><b>Printing double-sided</b><span>Adds a blank page after odd-length parts so every part starts on a new sheet.</span></div>
           <div class="rule-ctl"><input type="checkbox" id="setDuplex"></div>
         </label>
+        <label class="rule clickable">
+          <div class="rule-text"><b>Simplify pages that are too complex for copiers</b><span>Some PDFs (often music cut up and rearranged measure by measure) redraw the whole page dozens of times, which makes copiers slow down or stop part-way. Only those pages are printed as a sharp black-and-white image; normal pages are never changed.</span></div>
+          <div class="rule-ctl"><input type="checkbox" id="setFlatten"></div>
+        </label>
 
         <div class="rules-group">Google (optional)</div>
         <label class="rule clickable" id="googleRule">

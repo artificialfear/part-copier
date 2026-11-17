@@ -1,6 +1,6 @@
 /* ---------------------------------------------------------------- saved settings */
 const STORE = "partCopier.v1";
-const DEFAULT_SETTINGS = { oddTo:"first", percAll:true, spares:0, includeScore:false, scoreCopies:1, duplex:false,
+const DEFAULT_SETTINGS = { oddTo:"first", percAll:true, spares:0, includeScore:false, scoreCopies:1, duplex:false, flatten:true,
                            fallbacks:{ "Bassoon":"Trombone|low", "Trumpet":"Cornet|split", "Cornet":"Trumpet|split",
                                         "Horn":"Mellophone|split", "Mellophone":"Horn|split", "Tuba":"Sousaphone|split", "Sousaphone":"Tuba|split",
                                         "Snare":"Percussion|split", "Bass Drum":"Percussion|split", "Tenors":"Percussion|split", "Cymbals":"Percussion|split" },

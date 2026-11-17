@@ -1,5 +1,12 @@
 # Part Copier changelog
 
+## 2026-11-17
+- **Copiers no longer stall on "too complex" pages.** Some PDFs, often music cut up and rearranged measure by measure,
+  quietly redraw the whole page dozens of times. The file looks small, but the copier slows to a crawl or stops after a
+  page or two. Part Copier now finds those pages and prints them as a sharp black-and-white image; every other page is
+  left exactly as it was. The message after Download tells you which pages it simplified. It's on by default, and you
+  can turn it off under **Print rules → Simplify pages that are too complex for copiers**.
+
 ## 2026-11-05
 - **Rosters pasted from an email, doc or chat now keep first names.** When the tabs between columns turn into spaces,
   a line like "Smith, Jordan Trumpet 2" used to print "Smith" on the part; it now reads the instrument (and chair) from

@@ -126,6 +126,25 @@ def t_hidden(pg):
     txt = " ".join((p.extract_text() or "") for p in PdfReader(out).pages)
     check("print file drops invisible scanner text", "word7" not in txt and "Flute" in txt, txt[:120])
 
+def t_flatten(pg):
+    def images(path):
+        out = []
+        for p in PdfReader(path).pages:
+            xo = p.get("/Resources", {}).get("/XObject", {}) if "/Resources" in p else {}
+            out.append(sum(1 for k in xo if xo[k].get_object().get("/Subtype") == "/Image" and xo[k].get_object().get("/BitsPerComponent") == 1))
+        return out
+    fresh(pg)
+    for i in ["Flute", "Clarinet", "Trumpet"]: pg.fill(f'input[data-inst="{i}"]', "2")
+    load(pg, "heavy.pdf")
+    check("flatten: rule is on by default", pg.is_checked("#setFlatten"))
+    out = download(pg, "#buildBtn", "flat.pdf"); im = images(out); st = pg.inner_text("#buildStatus")
+    check("flatten: only the too-complex pages become images (copies share them)", im == [1, 1, 0, 0, 1, 1], im)
+    check("flatten: status names the simplified pages", "Simplified 2 pages" in st and "1, 3" in st, st)
+    check("flatten: print file is small", os.path.getsize(out) < 1_500_000, os.path.getsize(out))
+    pg.evaluate("document.getElementById('settingsBox').open=true"); pg.uncheck("#setFlatten")
+    out = download(pg, "#buildBtn", "noflat.pdf")
+    check("flatten: rule off leaves every page as it was", images(out) == [0] * 6, images(out))
+
 def t_scan(pg):
     fresh(pg); load(pg, "scan.pdf", ocr=True); L = labels(pg)
     check("scan: parts read from page images, 2-page parts kept", L == ["1–2 Flute", "3–4 Clarinet 1", "5–6 Trumpet", "7–8 Trombone", "9–10 Percussion"], L)
@@ -428,7 +447,7 @@ with sync_playwright() as p:
     ctx = b.new_context(accept_downloads=True, viewport={"width": 1100, "height": 900}); pg = ctx.new_page()
     pg.on("pageerror", lambda e: page_errors.append(str(e)))
     only = sys.argv[1:]
-    for t in [t_concert, t_nochairs, t_copies, t_flex, t_march, t_hidden, t_sheet, t_drive, t_log, t_sync, t_basic, t_loose, t_colleague, t_reprint, t_pagemap, t_scan]:
+    for t in [t_concert, t_nochairs, t_copies, t_flex, t_march, t_hidden, t_flatten, t_sheet, t_drive, t_log, t_sync, t_basic, t_loose, t_colleague, t_reprint, t_pagemap, t_scan]:
         if only and t.__name__[2:] not in only: continue
         try: t(pg)
         except Exception as e: check(t.__name__ + " ran", False, traceback.format_exc(limit=2))

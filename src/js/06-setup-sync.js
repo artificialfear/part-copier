@@ -193,7 +193,7 @@ function renderSettings(){
   const st = S();
   $("setOdd").value = st.oddTo; $("setPerc").checked = st.percAll; $("setSpares").value = st.spares;
   $("setScore").checked = st.includeScore; $("setScoreCopies").value = st.scoreCopies; $("setScoreCopies").disabled = !st.includeScore;
-  $("setDuplex").checked = st.duplex;
+  $("setDuplex").checked = st.duplex; $("setFlatten").checked = st.flatten !== false;
   $("setGoogle").checked = googleOn(); $("setGoogle").disabled = !!bnCfg();
   $("googleHint").innerHTML = bnCfg() ? "Connected. To turn Google features off, click Disconnect next to the Google Sheet in step 1 first."
     : 'Pull rosters from a Google Sheet, load pieces from a music library in Google Drive, and keep your setup in sync between computers. Needs a one-time Google sign-in setup (<a href="https://github.com/artificialfear/part-copier#setting-up-google-sign-in-once-about-15-minutes" target="_blank" rel="noopener">how to set it up</a>). Not needed to print.';
@@ -209,7 +209,7 @@ $("settingsBox").addEventListener("input", () => {
   st.oddTo = $("setOdd").value; st.percAll = $("setPerc").checked;
   st.spares = Math.max(0, parseInt($("setSpares").value, 10) || 0);
   st.includeScore = $("setScore").checked; st.scoreCopies = Math.max(1, parseInt($("setScoreCopies").value, 10) || 1);
-  st.duplex = $("setDuplex").checked; $("setScoreCopies").disabled = !st.includeScore;
+  st.duplex = $("setDuplex").checked; st.flatten = $("setFlatten").checked; $("setScoreCopies").disabled = !st.includeScore;
   persist(); refresh();
 });
 

@@ -67,6 +67,25 @@ for a in ["Flute", "Bb Clarinet", "Bb Trumpet", "Percussion"]:
     c.drawText(t); c.showPage()
 c.save()
 
+# "measure-by-measure" layout: each fragment redraws a whole heavy page clipped to a sliver (what made a pep band
+# job stall copiers). Flute and Trumpet pages are heavy; Clarinet is a normal page.
+c = canvas.Canvas(os.path.join(OUT, "heavy.pdf"), pagesize=(W, H))
+c.beginForm("fullpage")
+for i in range(9000):
+    x, y = 40 + (i * 37) % 530, 60 + (i * 53) % 600
+    c.line(x, y, x + 6, y + 3)
+c.endForm()
+for a, heavy in [("Flute", True), ("Bb Clarinet", False), ("Bb Trumpet", True)]:
+    c.setFont("Helvetica-Bold", 20); c.drawCentredString(W / 2, 740, "Stadium Tags"); c.setFont("Helvetica", 11); c.drawString(40, 712, a)
+    if heavy:
+        for k in range(40):
+            c.saveState(); p = c.beginPath(); p.rect(40 + (k % 8) * 66, 80 + (k // 8) * 120, 66, 110); c.clipPath(p, stroke=0, fill=0)
+            c.doForm("fullpage"); c.restoreState()
+    else:
+        music(c, a)
+    c.showPage()
+c.save()
+
 # image-only "scan" (needs OCR)
 def font(sz):
     for f in ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]:
