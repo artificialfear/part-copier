@@ -1139,7 +1139,8 @@ function sheetPanel(){
     <div class="row"><button type="button" class="primary" id="bnConnect">Connect</button></div>
     <div class="roster-msg" id="bnMsg"></div></details>`;
   const opts = (bnTables || (link ? [link] : [])).map(t => `<option ${t === link ? "selected" : ""}>${esc(t)}</option>`).join("");
-  const pulled = ros && ros.source === "sheet" ? `Pulled from the sheet ${timeAgo(ros.imported)}` : link ? "Not pulled yet for this ensemble" : "";
+  const xp = ros && ros.extras && ros.extras.length ? ` · includes ${ros.extras.length} extra player${ros.extras.length === 1 ? "" : "s"} (${ros.extras.join("; ")})` : "";
+  const pulled = ros && ros.source === "sheet" ? `Pulled from the sheet ${timeAgo(ros.imported)}${xp}` : link ? "Not pulled yet for this ensemble" : "";
   return `<div class="sheet-link on">
     <div class="row" style="align-items:center">
       <b>Google Sheet:</b>
@@ -1211,6 +1212,42 @@ function bnParse(values){
   }
   return out;
 }
+// Extra players (Raven Band Hub → Tools → Extra players, 11/30/2026): an optional tab "Extra Players" on the same
+// spreadsheet (Name | Type | Instrument | Part | Plays With | Blocks | Through …). A row joins a pulled table when one of
+// its Blocks ("6th Block, 7th Block") is a class named in the table's title ("7th Grade (3rd + 4th Block)" → 3rd, 4th;
+// the grade number isn't a class). Rows past their Through date (yyyy-mm-dd) are left out. No tab = nothing added.
+const XP_TAB = "Extra Players";
+function bnTableBlocks(title){
+  const out = [], re = /(\d+)(?:st|nd|rd|th)\b(?!\s*grade)/gi; let m;
+  while ((m = re.exec(String(title || "")))) if (!out.includes(m[1])) out.push(m[1]);
+  return out;
+}
+function bnToday(){ const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function bnExtrasFor(title, values, today){
+  if (!values || values.length < 2) return [];
+  const head = values[0].map(h => String(h || "").trim().toLowerCase()), col = k => head.indexOf(k);
+  const iN = col("name"), iI = col("instrument"), iP = col("part"), iB = col("blocks"), iT = col("through");
+  if (iN < 0 || iI < 0 || iB < 0) return [];
+  const want = bnTableBlocks(title); if (!want.length) return [];
+  const out = [];
+  values.slice(1).forEach(r => {
+    const cell = i => i >= 0 ? String(r[i] == null ? "" : r[i]).trim() : "";
+    const name = cell(iN), thru = cell(iT);
+    if (!name) return;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(thru) && thru < today) return;
+    const blocks = cell(iB).split(/[,;]/).map(b => (b.match(/\d+/) || [""])[0]).filter(Boolean);
+    if (blocks.some(b => want.includes(b))) out.push({ name, inst: cell(iI), part: (cell(iP).match(/^\d$/) || [""])[0] });
+  });
+  return out;
+}
+async function bnFetchExtras(){
+  const cfg = bnCfg(), token = await bnAuth(false);
+  if (!token) return [];
+  const range = encodeURIComponent(`'${XP_TAB}'!A1:J300`);
+  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${cfg.sheetId}/values/${range}?valueRenderOption=FORMATTED_VALUE`, { headers: { Authorization: "Bearer " + token } });
+  if (!res.ok) return [];   // no such tab (most sheets): nothing to add
+  return (await res.json()).values || [];
+}
 async function bnPull(interactive, quiet){
   if (bnBusy) return false;
   const link = bnLink(); if (!bnCfg() || !link) return false;
@@ -1220,14 +1257,19 @@ async function bnPull(interactive, quiet){
     const values = await bnFetch(interactive); if (!values) return false;
     const tables = bnParse(values); bnTables = Object.keys(tables);
     if (!tables[link]) throw new Error(`the table "${link}" isn't on the tab anymore — pick it again`);
-    const res = importRoster(tables[link]);
+    let extras = [];
+    try { extras = bnExtrasFor(link, await bnFetchExtras(), bnToday()); } catch (e) { extras = []; }
+    const inTable = new Set(tables[link].split("\n").slice(1).map(l => nameKey(l.split("\t")[0])));
+    extras = extras.filter(x => !inTable.has(nameKey(x.name)));
+    const res = importRoster(tables[link] + extras.map(x => "\n" + [x.name, x.inst, x.part].map(v => String(v).replace(/[\t\n]/g, " ")).join("\t")).join(""));
     if (res.error) throw new Error(res.error);
     const prev = roster();
     if (prev && prev.names === false) res.roster.names = false;
     res.roster.source = "sheet";
     saved.rosters = saved.rosters || {}; saved.rosters[saved.current] = res.roster;
     syncCountsFromRoster(); persist(); renderEnsemble(); refresh();
-    bnMsg(`Pulled ${res.roster.students.length} students from the sheet just now.`);
+    res.roster.extras = extras.map(x => x.name);
+    bnMsg(`Pulled ${res.roster.students.length} students from the sheet just now` + (extras.length ? ` (including ${extras.length} extra player${extras.length === 1 ? "" : "s"} from the Extra Players tab: ${extras.map(x => x.name).join("; ")})` : "") + ".");
     return true;
   } catch (err) { bnMsg("Couldn't read the sheet: " + (err && err.message || err) + ".", true); return false; }
   finally { bnBusy = false; }

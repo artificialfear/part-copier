@@ -162,6 +162,25 @@ def t_sheet(pg):
     check("sheet: tables found on the tab", pg.eval_on_selector_all("#bnTable option", "l=>l.map(o=>o.text)")[1:] == ["8th Grade (1st Block)", "7th Grade (3rd + 4th Block)"])
     pg.select_option("#bnTable", "7th Grade (3rd + 4th Block)"); pg.wait_for_timeout(400)
     check("sheet: picking a table pulls the roster", pg.evaluate("counts().Trumpet") == 2 and pg.evaluate("roster().source") == "sheet")
+    # Extra players (Raven Band Hub): an "Extra Players" tab adds people to the tables whose classes they play with
+    xp = {"values": [["Name", "Type", "Instrument", "Part", "Plays With", "Blocks", "Through", "Notes", "Updated", "Packet Printed"],
+                     ["Lane, Rio", "Student", "Saxophone", "2", "7th Grade Band", "3rd Block, 4th Block", "", "", "", ""],
+                     ["Pike, Morgan", "Guest", "Tuba", "", "All bands", "1st Block, 3rd Block, 4th Block", "", "", "", ""],
+                     ["Old, Guest", "Guest", "Flute", "", "All bands", "1st Block, 3rd Block, 4th Block", "2020-01-01", "", "", ""],
+                     ["Gray, Gus", "Student", "Trumpet", "1", "7th Grade Band", "3rd Block", "", "", "", ""]]}
+    def sheets_xp(r):
+        body = xp if "Extra%20Players" in r.request.url or "Extra Players" in r.request.url else vals
+        r.fulfill(status=200, content_type="application/json", body=json.dumps(body))
+    pg.unroute("https://sheets.googleapis.com/**"); pg.route("https://sheets.googleapis.com/**", sheets_xp)
+    pg.evaluate("bnPull(true)"); pg.wait_for_timeout(400)
+    names = pg.evaluate("roster().students.map(s => s.name)")
+    check("extra players: added to the table whose classes they play with (sax + guest tuba; ended guest and someone already on it left out)",
+          names == ["Gray, Gus", "Hill, Hana", "Lane, Rio", "Pike, Morgan"] and pg.evaluate("counts().Tuba") == 1, names)
+    check("extra players: their part number becomes the chair", pg.evaluate("roster().students.find(s => s.name === 'Lane, Rio').chair") == 2)
+    check("extra players: the message names them", "2 extra players" in pg.inner_text("#bnMsg") and "Pike, Morgan" in pg.inner_text("#bnMsg"), pg.inner_text("#bnMsg"))
+    pg.select_option("#bnTable", "8th Grade (1st Block)"); pg.wait_for_timeout(400)
+    check("extra players: the 8th grade table gets only the guest (Rio plays with 7th only)", pg.evaluate("roster().students.map(s => s.name)") == ["Adams, Ava", "Pike, Morgan"])
+    check("extra players: class numbers come from the title, not the grade", pg.evaluate("[bnTableBlocks('6th Grade (6th + 7th Block) — no chair sheet yet'), bnTableBlocks('8th Grade (1st Block)'), bnTableBlocks('7th Block only')]") == [["6", "7"], ["1"], ["7"]])
     pg.unroute("https://accounts.google.com/gsi/client"); pg.unroute("https://sheets.googleapis.com/**")
 
 def t_drive(pg):
