@@ -49,6 +49,12 @@ detection, chair splits, copies, flex + auto-cover, marching, hidden-text strip,
 percussion grid, reprint, hand-out list). Run both before committing. Real copyrighted sets are only
 tested locally, never committed.
 
+## Extra players (2026-11-30, from the Raven Band Hub)
+- bnPull also reads `'Extra Players'!A1:J300` on the same spreadsheet (bnFetchExtras; any error/no tab = nothing) and appends rows
+  whose Blocks column shares a class number with the table title (bnTableBlocks skips "Nth Grade"); Part digit → Chair; Through
+  (yyyy-mm-dd) before today → skipped; names already in the table skipped. roster().extras = names (shown in the sheet panel).
+  The Hub writes that tab (raven-hub-code src/ExtraPlayers.js); keep header names Name / Instrument / Part / Blocks / Through.
+
 ## Google Sheet roster (built 2026-11-01)
 - Google Identity Services token client (loaded from accounts.google.com — can't be bundled), scope spreadsheets.readonly,
   token kept in sessionStorage (~1 h). Config in saved.bn {clientId, sheetId, tab}, saved.bnLinks[ensemble] = table title.

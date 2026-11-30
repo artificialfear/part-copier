@@ -1,5 +1,11 @@
 # Part Copier changelog
 
+## 2026-11-30
+- **Extra players come along when you pull a roster.** If your roster spreadsheet has an "Extra Players" tab (the Raven Band
+  Hub makes it), anyone listed there for a class is added when you pull that class's table: an 8th grader helping the 6th
+  grade band, or a guest who plays with every band. Their part number becomes their chair, and anyone whose "Through" date
+  has passed is left out. The message after pulling names who was added. Sheets without that tab work exactly as before.
+
 ## 2026-11-17
 - **Copiers no longer stall on "too complex" pages.** Some PDFs, often music cut up and rearranged measure by measure,
   quietly redraw the whole page dozens of times. The file looks small, but the copier slows to a crawl or stops after a
