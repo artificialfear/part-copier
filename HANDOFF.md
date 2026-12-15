@@ -49,6 +49,8 @@ detection, chair splits, copies, flex + auto-cover, marching, hidden-text strip,
 percussion grid, reprint, hand-out list). Run both before committing. Real copyrighted sets are only
 tested locally, never committed.
 
+tests/plan_fuzz.py (2026-12-15): 20,000 random part sets and bands through plan(); run it after touching 03-copy-plan.js.
+
 ## Extra players (2026-11-30, from the Raven Band Hub)
 - bnPull also reads `'Extra Players'!A1:J300` on the same spreadsheet (bnFetchExtras; any error/no tab = nothing) and appends rows
   whose Blocks column shares a class number with the table title (bnTableBlocks skips "Nth Grade"); Part digit → Chair; Through

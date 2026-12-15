@@ -1,5 +1,10 @@
 # Part Copier changelog
 
+## 2026-12-15
+- **Nobody is left without music on shared parts.** If an instrument has no part of its own and the one it falls back to is only
+  on a shared part (cornets, when trumpet is only on "Flute / Trumpet"), those players got no copies while the page said they
+  were covered. They now get copies of the shared part. A new test checks 20,000 made-up bands for players with no music.
+
 ## 2026-11-30
 - **Extra players come along when you pull a roster.** If your roster spreadsheet has an "Extra Players" tab (the Raven Band
   Hub makes it), anyone listed there for a class is added when you pull that class's table: an 8th grader helping the 6th

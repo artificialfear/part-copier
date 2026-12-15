@@ -93,8 +93,13 @@ function plan(){
   for (const id of INSTR_IDS){
     const g = groups[id], target = st.fallbacks[id] || "";
     if (!g.length || present.has(id) || !target.endsWith("|split")) continue;
-    const fam = target.split("|")[0];
+    let fam = target.split("|")[0];
     if (!present.has(fam)) continue;
+    // that instrument may only be on a shared part ("Flute / Trumpet"): its players go wherever it is printed
+    if (!rows.some(r => !r.dup && r.fam === fam)){
+      const host = rows.find(r => !r.dup && (r.also || []).includes(fam));
+      if (host) fam = host.fam;
+    }
     pooled[fam] = (pooled[fam] || []).concat(g);
     (pooledFrom[fam] = pooledFrom[fam] || []).push(`${g.length} ${SHORT(id)}`);
   }
